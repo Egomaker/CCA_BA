@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Colossal Cave Adventure</title>
+<style>
+
+* { box-sizing: border-box; }
+body { font-family: monospace; background: #1a1a1a; color: #e0e0e0; margin: 0; padding: 16px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+h2 { margin: 0; font-size: 14px; color: #888; font-weight: normal; letter-spacing: 1px; }
+#langtoggle { font-size: 12px; padding: 3px 12px; border-radius: 12px; cursor: pointer; border: 1px solid #444; background: #222; color: #aaa; transition: all .2s; }
+#langtoggle:hover { background: #333; color: #ddd; }
+#langtoggle.de { background: #1a2a1a; border-color: #3a5a3a; color: #6a9a6a; }
+#output { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; min-height: 280px; max-height: 420px; overflow-y: auto; font-size: 13px; line-height: 1.7; white-space: pre-wrap; margin-bottom: 10px; }
+.input-row { display: flex; gap: 8px; }
+#cmd { flex: 1; background: #111; border: 1px solid #444; border-radius: 4px; color: #e0e0e0; font-family: monospace; font-size: 14px; padding: 6px 10px; outline: none; }
+#cmd:focus { border-color: #666; }
+button { background: #2a2a2a; border: 1px solid #555; border-radius: 4px; color: #e0e0e0; font-family: monospace; font-size: 13px; padding: 6px 14px; cursor: pointer; }
+button:hover { background: #3a3a3a; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+.toolbar { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #2a2a2a; flex-wrap: wrap; align-items: center; }
+.toolbar button { font-size: 11px; padding: 4px 12px; background: #1e2e1e; border-color: #3a5a3a; }
+.toolbar button:hover { background: #2a3a2a; }
+#newgamebtn { background: #2e1e1e; border-color: #5a3a3a; }
+#newgamebtn:hover { background: #3a2a2a; }
+.settings { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid #222; align-items: center; font-size: 11px; color: #888; }
+.settings label { display: flex; gap: 4px; align-items: center; cursor: pointer; color: #aaa; }
+.settings label:hover { color: #ccc; }
+.sep { color: #333; }
+#connstatus { font-size: 11px; padding: 2px 8px; border-radius: 3px; }
+.conn-ok { background: #1a2e1a; color: #4a8a4a; border: 1px solid #2a4a2a; }
+.conn-err { background: #2e1a1a; color: #8a4a4a; border: 1px solid #4a2a2a; }
+#status { font-size: 11px; color: #666; margin-top: 6px; min-height: 16px; }
+#fileinput { display: none; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h2>COLOSSAL CAVE ADVENTURE</h2>
+  <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+    <span id="lang-label-en" style="color:#aaa;">English</span>
+    <div id="langswitch" title="Sprache wechseln" style="width:36px;height:18px;border-radius:9px;background:#333;border:1px solid #555;cursor:pointer;position:relative;transition:background .2s;">
+      <div id="langknob" style="width:14px;height:14px;border-radius:7px;background:#aaa;position:absolute;top:1px;left:1px;transition:left .2s;"></div>
+    </div>
+    <span id="lang-label-de" style="color:#555;">Deutsch</span>
+  </div>
+</div>
+<div id="output">Verbinde mit MCP Server...</div>
+<div class="input-row">
+  <input id="cmd" type="text" placeholder="Befehl eingeben..." disabled />
+  <button id="sendbtn" disabled>Senden</button>
+</div>
+
+<div class="toolbar">
+  <button id="savebtn" disabled>Speichern</button>
+  <button id="loadbtn" disabled>Laden</button>
+  <button id="newgamebtn" disabled>Neues Spiel</button>
+  <input type="file" id="fileinput" accept=".sav">
+  <span id="turncounter" style="font-size:18px;font-weight:bold;color:#666;padding:0 4px 0 8px;">0</span>
+  <span style="font-size:18px;font-weight:bold;color:#444;">Züge</span>
+  <span style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+    <button id="devbtn" style="font-size:10px;padding:2px 8px;background:#1a1a2e;border-color:#333;color:#555;">⚙ Dev</button>
+    <span id="ngrokstatus" style="font-size:11px;padding:2px 8px;border-radius:3px;background:#222;color:#555;border:1px solid #333;">Ngrok —</span>
+    <span id="connstatus" class="conn-err">MCP —</span>
+  </span>
+</div>
+<div id="devpanel" style="display:none;background:#111;border:1px solid #2a2a3a;border-radius:6px;padding:10px;margin-top:8px;">
+  <div style="font-size:10px;color:#555;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">⚙ Entwickleransicht</div>
+  <!-- Versteckte Radio-Inputs für getSettings() Kompatibilität -->
+  <input type="radio" name="lang" value="auto" id="lang-auto" checked style="display:none">
+  <input type="radio" name="lang" value="de"   id="lang-de"   style="display:none">
+  <input type="radio" name="lang" value="en"   id="lang-en"   style="display:none">
+  <div class="settings">
+    <span>Ubersetzung:</span>
+    <label><input type="checkbox" id="use-api"   checked> API</label>
+    <label><input type="checkbox" id="use-rules"> Regelwerk</label>
+    <span class="sep">|</span>
+  </div>
+</div>
+<div id="status"></div>
+
+<script>
+
+// HTTP-basierte Vergleichsarchitektur
+// Übersetzung und Ausführung erfolgen serverseitig in http_server.py
+// Kommunikation über HTTP-REST-Endpunkte (/command, /new, /save, /load)
+
+var LOCAL = "http://localhost:8765";
+// HTTP-Exklusiv: Ngrok-URL (leer lassen = nur lokal)
+var NGROK = "";  // Ngrok-URL hier eintragen
+// HTTP-Exklusiv: Aktive API-URL (lokal oder Ngrok)
+var API   = LOCAL;
+var ready = false;
+
+// UI-Referenzen
+var out     = document.getElementById("output");
+var inp     = document.getElementById("cmd");
+var btn     = document.getElementById("sendbtn");
+var savebtn = document.getElementById("savebtn");
+var loadbtn = document.getElementById("loadbtn");
+var newbtn  = document.getElementById("newgamebtn");
+var fileinp = document.getElementById("fileinput");
+var st      = document.getElementById("status");
+var connst   = document.getElementById("connstatus");
+var ngrokst  = document.getElementById("ngrokstatus"); // HTTP-Exklusiv: Ngrok-Statusanzeige
+var turnEl   = document.getElementById("turncounter");
+var devbtn   = document.getElementById("devbtn");
+var devpanel = document.getElementById("devpanel");
+var langtoggle = document.getElementById("langswitch");
+var langknob   = document.getElementById("langknob");
+
+// Sprach-Toggle
+var currentLang = "en";
+document.getElementById("lang-en").checked = true;
+var labelEn = document.getElementById("lang-label-en");
+var labelDe = document.getElementById("lang-label-de");
+function updateLangUI() {
+  if (currentLang === "de") {
+    langknob.style.left = "19px";
+    langtoggle.style.background = "#333";
+    langtoggle.style.borderColor = "#555";
+    langknob.style.background = "#aaa";
+    labelEn.style.color = "#555";
+    labelDe.style.color = "#aaa";
+    document.getElementById("lang-de").checked = true;
+  } else {
+    langknob.style.left = "1px";
+    langtoggle.style.background = "#333";
+    langtoggle.style.borderColor = "#555";
+    langknob.style.background = "#aaa";
+    labelEn.style.color = "#aaa";
+    labelDe.style.color = "#555";
+    document.getElementById("lang-en").checked = true;
+  }
+}
+// Wechselt Sprache bei Klick auf Toggle
+updateLangUI();
+langtoggle.addEventListener("click", function() {
+  currentLang = currentLang === "en" ? "de" : "en";
+  updateLangUI();
+});
+
+// Aktualisiert Zugzähler in Toolbar
+function setTurns(n) {
+  if (turnEl) turnEl.textContent = n;
+}
+
+// Dev-Panel Toggle
+devbtn.addEventListener("click", function() {
+  var visible = devpanel.style.display !== "none";
+  devpanel.style.display = visible ? "none" : "block";
+  devbtn.style.color    = visible ? "#555" : "#8a8aff";
+  devbtn.style.borderColor = visible ? "#333" : "#5a5aaa";
+});
+
+// Fügt Text zu Spielausgabe hinzu und scrollt ans Ende
+function append(t) {
+  if (t === undefined || t === null) return;
+  out.textContent += t + "\n";
+  out.scrollTop = 999999;
+}
+
+// Setzt Statusmeldung in Toolbar
+function setStatus(t) { st.textContent = t; }
+
+// Aktualisiert Verbindungsstatus und aktiviert/deaktiviert Buttons
+function setConnected(ok) {
+  connst.textContent = ok ? "MCP ✓" : "MCP —";
+  connst.className = ok ? "conn-ok" : "conn-err";
+  ready = ok;
+  inp.disabled = !ok;
+  btn.disabled = !ok;
+  savebtn.disabled = !ok;
+  loadbtn.disabled = !ok;
+  newbtn.disabled = !ok;
+}
+
+// Beendet Spiel: Blockiert nur Eingaben
+function setGameOver() {
+  // Spiel beendet: nur Eingabe blockieren, Speichern/Laden/Neues Spiel bleiben aktiv
+  ready = false;
+  inp.disabled = true;
+  btn.disabled = true;
+}
+
+// Gibt aktuelle Einstellungen aus Dev-Panel zurück
+function getSettings() {
+  return {
+    lang:      document.querySelector("input[name='lang']:checked").value,
+    use_api:   document.getElementById("use-api").checked,
+    use_rules: document.getElementById("use-rules").checked,
+  };
+}
+
+// HTTP-Exklusiv: Sendet HTTP-Request an lokalen oder Ngrok-Server
+async function apiFetch(path, body) {
+  var init = { method: body !== undefined ? "POST" : "GET" };
+  var headers = { "ngrok-skip-browser-warning": "true" };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  init.headers = headers;
+  var r = await fetch(API + path, init);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+// Koordiniert Übersetzungslogik bei Spielereingabe (HTTP-Exklusiv: Übersetzung serverseitig)
+async function runCmd(c) {
+  if (!ready || !c.trim()) return;
+  inp.value = "";
+  append("\n> " + c);
+  setStatus("...");
+  try {
+    var s = getSettings();
+    // HTTP-Exklusiv: Sendet Eingabe an Server, der Übersetzung und Ausführung übernimmt
+    var r = await apiFetch("/command", {
+      command:   c,
+      lang:      s.lang,
+      use_api:   s.use_api,
+      use_rules: s.use_rules,
+    });
+    if (r.error) { append("[Fehler: " + r.error + "]"); return; }
+    var line = "";
+    if (r.corrected && r.corrected !== c) {
+      line = "[Korrigiert: " + r.corrected + "]";
+    }
+    if (r.cc_command && r.cc_command.trim() !== c.trim().toLowerCase()) {
+      var tag = (r.explanation && r.explanation.indexOf("Sonnet") === 0) ? " 🤖" : "";
+      line += (line ? "  " : "") + "[" + r.cc_command.toUpperCase() + tag + "]";
+    }
+    if (line) {
+      append(line);
+    }
+    append(r.output || "");
+    setStatus(r.finished ? "Spiel beendet" : "");
+    setTurns(r.turns);
+    if (r.finished) setGameOver();
+  } catch(e) {
+    append("[Verbindungsfehler: " + e.message + "]");
+    setStatus("Verbindung verloren.");
+    setConnected(false);
+  }
+}
+
+// Sendet Befehl bei Button-Klick oder Enter-Taste
+btn.addEventListener("click", function() { runCmd(inp.value.trim()); });
+inp.addEventListener("keydown", function(e) { if (e.key === "Enter") runCmd(inp.value.trim()); });
+
+
+// Speichert Spielstand und Verlauf als Datei
+savebtn.addEventListener("click", async function() {
+  try {
+    var r = await apiFetch("/save", {});
+    var ts = new Date().toISOString().slice(0,16).replace("T","_").replace(/:/g,"");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([r.data], { type: "text/plain" }));
+    a.download = "cave_" + ts + ".sav";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // Verlauf als TXT speichern — direkt im Anschluss, kein Timeout
+    var verlauf = out.textContent.trim();
+    var b = document.createElement("a");
+    b.href = URL.createObjectURL(new Blob([verlauf], { type: "text/plain;charset=utf-8" }));
+    b.download = "cave_" + ts + "_verlauf.txt";
+    document.body.appendChild(b);
+    b.click();
+    document.body.removeChild(b);
+
+    setStatus("Gespeichert! (Spielstand + Verlauf)");
+  } catch(e) {
+    setStatus("Speichern fehlgeschlagen.");
+  }
+});
+
+// Lädt Spielstand aus .sav-Datei
+loadbtn.addEventListener("click", function() { fileinp.click(); });
+fileinp.addEventListener("change", function() {
+  var file = fileinp.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = async function(e) {
+    try {
+      var r = await apiFetch("/load", { data: e.target.result.trim() });
+      out.textContent = "";
+      append("--- Geladen: " + file.name + " ---\n");
+      append(r.output);
+      setStatus("Spielstand geladen.");
+    } catch(err) { setStatus("Laden fehlgeschlagen."); }
+  };
+  reader.readAsText(file);
+  fileinp.value = "";
+});
+
+// Startet neue Spielpartie
+newbtn.addEventListener("click", async function() {
+  if (!confirm("Neues Spiel starten? Fortschritt geht verloren.")) return;
+  try {
+    var r = await apiFetch("/new", { lang: currentLang });
+    out.textContent = "";
+    append(r.output);
+    setStatus("Neues Spiel gestartet.");
+    setConnected(true);
+    setTurns(0);
+    inp.focus();
+  } catch(e) { setStatus("Fehler."); }
+});
+
+// Verbindungsaufbau beim Seitenstart
+async function connect() {
+  API = LOCAL;
+  out.textContent = "Verbinde...\n";
+
+  if (NGROK) {
+    // HTTP-Exklusiv: Ngrok-URL manuell eingetragen — direkt nutzen
+    API = NGROK;
+    ngrokst.textContent = "Ngrok ✓";
+    ngrokst.style.background = "#1a2a2e";
+    ngrokst.style.color = "#4a8a9a";
+    ngrokst.style.borderColor = "#2a4a5a";
+    ngrokst.title = NGROK;
+  } else {
+    // HTTP-Exklusiv: Automatisch vom lokalen Server holen (nur wenn lokal geöffnet)
+    try {
+      var ng = await fetch(LOCAL + "/ngrok-url");
+      var ngData = await ng.json();
+      if (ngData && ngData.url) {
+        API = ngData.url;
+        ngrokst.textContent = "Ngrok ✓";
+        ngrokst.style.background = "#1a2a2e";
+        ngrokst.style.color = "#4a8a9a";
+        ngrokst.style.borderColor = "#2a4a5a";
+        ngrokst.title = ngData.url;
+      }
+    } catch(e) { /* Kein Ngrok */ }
+  }
+
+  try {
+    await apiFetch("/status");
+    setConnected(true);
+    out.textContent = "";
+    var r = await apiFetch("/new", { lang: currentLang });
+    append(r.output);
+    setStatus("");
+    setTurns(0);
+    inp.focus();
+  } catch(e) {
+    out.textContent = "";
+    append("Konnte nicht verbinden.\n\nStelle sicher dass der MCP Server laeuft:\n  python http_server.py\n\nDann F5 druecken.");
+    setConnected(false);
+    setStatus("Nicht verbunden.");
+  }
+}
+
+connect();
+</script>
+</body>
+</html>

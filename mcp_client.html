@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Colossal Cave Adventure</title>
+<style>
+
+* { box-sizing: border-box; }
+body { font-family: monospace; background: #1a1a1a; color: #e0e0e0; margin: 0; padding: 16px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+h2 { margin: 0; font-size: 14px; color: #888; font-weight: normal; letter-spacing: 1px; }
+#langtoggle { font-size: 12px; padding: 3px 12px; border-radius: 12px; cursor: pointer; border: 1px solid #444; background: #222; color: #aaa; transition: all .2s; }
+#langtoggle:hover { background: #333; color: #ddd; }
+#langtoggle.de { background: #1a2a1a; border-color: #3a5a3a; color: #6a9a6a; }
+#output { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; min-height: 280px; max-height: 420px; overflow-y: auto; font-size: 13px; line-height: 1.7; white-space: pre-wrap; margin-bottom: 10px; }
+.input-row { display: flex; gap: 8px; }
+#cmd { flex: 1; background: #111; border: 1px solid #444; border-radius: 4px; color: #e0e0e0; font-family: monospace; font-size: 14px; padding: 6px 10px; outline: none; }
+#cmd:focus { border-color: #666; }
+button { background: #2a2a2a; border: 1px solid #555; border-radius: 4px; color: #e0e0e0; font-family: monospace; font-size: 13px; padding: 6px 14px; cursor: pointer; }
+button:hover { background: #3a3a3a; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+.toolbar { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #2a2a2a; flex-wrap: wrap; align-items: center; }
+.toolbar button { font-size: 11px; padding: 4px 12px; background: #1e2e1e; border-color: #3a5a3a; }
+.toolbar button:hover { background: #2a3a2a; }
+#newgamebtn { background: #2e1e1e; border-color: #5a3a3a; }
+#newgamebtn:hover { background: #3a2a2a; }
+.settings { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid #222; align-items: center; font-size: 11px; color: #888; }
+.settings label { display: flex; gap: 4px; align-items: center; cursor: pointer; color: #aaa; }
+.settings label:hover { color: #ccc; }
+.sep { color: #333; }
+#connstatus { font-size: 11px; padding: 2px 8px; border-radius: 3px; }
+.conn-ok { background: #1a2e1a; color: #4a8a4a; border: 1px solid #2a4a2a; }
+.conn-err { background: #2e1a1a; color: #8a4a4a; border: 1px solid #4a2a2a; }
+#status { font-size: 11px; color: #666; margin-top: 6px; min-height: 16px; }
+#fileinput { display: none; }
+
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h2>COLOSSAL CAVE ADVENTURE</h2>
+  <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+    <span id="lang-label-en" style="color:#aaa;">English</span>
+    <div id="langswitch" title="Sprache wechseln" style="width:36px;height:18px;border-radius:9px;background:#333;border:1px solid #555;cursor:pointer;position:relative;transition:background .2s;">
+      <div id="langknob" style="width:14px;height:14px;border-radius:7px;background:#aaa;position:absolute;top:1px;left:1px;transition:left .2s;"></div>
+    </div>
+    <span id="lang-label-de" style="color:#555;">Deutsch</span>
+  </div>
+</div>
+<div id="output">Verbinde mit MCP Server...</div>
+<div class="input-row">
+  <input id="cmd" type="text" placeholder="Befehl eingeben..." disabled />
+  <button id="sendbtn" disabled>Senden</button>
+</div>
+
+<div class="toolbar">
+  <button id="savebtn" disabled>Speichern</button>
+  <button id="loadbtn" disabled>Laden</button>
+  <button id="newgamebtn" disabled>Neues Spiel</button>
+  <input type="file" id="fileinput" accept=".sav">
+  <span id="turncounter" style="font-size:18px;font-weight:bold;color:#666;padding:0 4px 0 8px;">0</span>
+  <span style="font-size:18px;font-weight:bold;color:#444;">Züge</span>
+  <span style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+    <button id="devbtn" style="font-size:10px;padding:2px 8px;background:#1a1a2e;border-color:#333;color:#555;">⚙ Dev</button>
+    <span id="connstatus" class="conn-err">MCP —</span>
+  </span>
+</div>
+<div id="devpanel" style="display:none;background:#111;border:1px solid #2a2a3a;border-radius:6px;padding:10px;margin-top:8px;">
+  <div style="font-size:10px;color:#555;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">⚙ Entwickleransicht</div>
+  <!-- Versteckte Radio-Inputs für getSettings() Kompatibilität -->
+  <input type="radio" name="lang" value="auto" id="lang-auto" checked style="display:none">
+  <input type="radio" name="lang" value="de"   id="lang-de"   style="display:none">
+  <input type="radio" name="lang" value="en"   id="lang-en"   style="display:none">
+  <div class="settings">
+    <span>Ubersetzung:</span>
+    <label><input type="checkbox" id="use-api"   checked> API</label>
+    <label><input type="checkbox" id="use-rules"> Regelwerk</label>
+    <span class="sep">|</span>
+  </div>
+</div>
+<div id="status"></div>
+
+
+<script>
+
+// MCP-Host mit eingebettetem MCP-Client (SSE-Transport)
+// Ruft Claude Sonnet API auf um Eingaben in CC-Befehle zu übersetzen 
+// MCP-Tool-Call "play" schickt an Server weiter
+
+var LOCAL_SSE_URL = "http://localhost:8766/sse";
+var MCP_SSE_URL = LOCAL_SSE_URL;
+var SONNET_API_KEY = "";  // API-Key hier eintragen
+var ready = false;
+var mcpSessionUrl = null;
+var mcpRequestId = 1;
+var mcpPending = {};
+// Letzte Züge für Kontext (clientseitig gespeichert)
+var clientHistory = [];
+
+// Gibt MCP-Meldungen in der Konsole aus
+function mcpLog(msg) { console.log("[MCP]", msg); }
+// Extrahiert Ausgabetext aus MCP-Ergebnis
+function mcpText(result) {
+  var raw = result && result.content && result.content[0] ? result.content[0].text : "";
+  try { var obj = JSON.parse(raw); return obj.output || raw; } catch(e) { return raw; }
+}
+// Parst MCP-Ergebnis als strukturiertes Objekt (output, turns, finished)
+function mcpParsed(result) {
+  var raw = result && result.content && result.content[0] ? result.content[0].text : "{}";
+  try { return JSON.parse(raw); } catch(e) { return { output: raw, turns: 0, finished: false }; }
+}
+
+var out     = document.getElementById("output");
+var inp     = document.getElementById("cmd");
+var btn     = document.getElementById("sendbtn");
+var savebtn = document.getElementById("savebtn");
+var loadbtn = document.getElementById("loadbtn");
+var newbtn  = document.getElementById("newgamebtn");
+var fileinp = document.getElementById("fileinput");
+var st      = document.getElementById("status");
+var connst  = document.getElementById("connstatus");
+var turnEl  = document.getElementById("turncounter");
+var devbtn  = document.getElementById("devbtn");
+var devpanel = document.getElementById("devpanel");
+var langtoggle = document.getElementById("langswitch");
+var langknob   = document.getElementById("langknob");
+
+// Dev-Panel Toggle
+devbtn.addEventListener("click", function() {
+  var visible = devpanel.style.display !== "none";
+  devpanel.style.display = visible ? "none" : "block";
+  devbtn.style.color    = visible ? "#555" : "#8a8aff";
+  devbtn.style.borderColor = visible ? "#333" : "#5a5aaa";
+});
+
+// Sprach-Toggle
+var currentLang = "en";
+document.getElementById("lang-en").checked = true;
+var labelEn = document.getElementById("lang-label-en");
+var labelDe = document.getElementById("lang-label-de");
+function updateLangUI() {
+  if (currentLang === "de") {
+    langknob.style.left = "19px";
+    langtoggle.style.background = "#333";
+    langtoggle.style.borderColor = "#555";
+    langknob.style.background = "#aaa";
+    labelEn.style.color = "#555";
+    labelDe.style.color = "#aaa";
+    document.getElementById("lang-de").checked = true;
+  } else {
+    langknob.style.left = "1px";
+    langtoggle.style.background = "#333";
+    langtoggle.style.borderColor = "#555";
+    langknob.style.background = "#aaa";
+    labelEn.style.color = "#aaa";
+    labelDe.style.color = "#555";
+    document.getElementById("lang-en").checked = true;
+  }
+}
+// Wechselt Sprache bei Klick auf Toggle
+updateLangUI();
+langtoggle.addEventListener("click", function() {
+  currentLang = currentLang === "en" ? "de" : "en";
+  updateLangUI();
+});
+
+// Aktualisiert Zugzähler in Toolbar
+function setTurns(n) { if (turnEl) turnEl.textContent = n; }
+
+// Fügt Text zu Spielausgabe hinzu und scrollt ans Ende
+function append(t) {
+  if (t === undefined || t === null) return;
+  out.textContent += t + "\n";
+  out.scrollTop = 999999;
+}
+
+// Setzt Statusmeldung in Toolbar
+function setStatus(t) { st.textContent = t; }
+
+// Aktualisiert Verbindungsstatus und aktiviert/deaktiviert Buttons
+function setConnected(ok) {
+  connst.textContent = ok ? "Verbunden" : "Nicht verbunden";
+  connst.className = ok ? "conn-ok" : "conn-err";
+  ready = ok;
+  inp.disabled = !ok;
+  btn.disabled = !ok;
+  savebtn.disabled = !ok;
+  loadbtn.disabled = !ok;
+  newbtn.disabled = !ok;
+}
+
+// Beendet Spiel: Blockiert nur Eingaben
+function setGameOver() {
+  ready = false;
+  inp.disabled = true;
+  btn.disabled = true;
+}
+
+// Gibt aktuelle Einstellungen aus dem Dev-Panel zurück
+function getSettings() {
+  return {
+    lang:      currentLang,
+    use_api:   document.getElementById("use-api") ? document.getElementById("use-api").checked : true,
+    use_rules: document.getElementById("use-rules") ? document.getElementById("use-rules").checked : false,
+  };
+}
+
+//MCP-Client über SSE
+async function mcpConnectSSE() {
+  return new Promise(function(resolve, reject) {
+     // Baut SSE-Verbindung zum Server auf
+    var es = new EventSource(MCP_SSE_URL);
+    es.addEventListener("endpoint", function(ev) {
+      // Server schickt URL der Session
+      var path = ev.data;
+      mcpSessionUrl = MCP_SSE_URL.replace(/\/sse$/, "") + path;
+      mcpLog("Session-Endpoint erhalten: " + mcpSessionUrl);
+      resolve(es);
+    });
+    // Ordnet Serverantworten Anfragen zu
+    es.onmessage = function(ev) {
+      try {
+        var msg = JSON.parse(ev.data);
+        if (msg.id !== undefined && mcpPending[msg.id]) {
+          mcpPending[msg.id](msg);
+          delete mcpPending[msg.id];
+        }
+      } catch(e) { mcpLog("Parse-Fehler: " + e.message); }
+    };
+    es.onerror = function(e) { reject(new Error("SSE-Verbindung fehlgeschlagen")); };
+    // Timeout falls kein Endpoint-Event empfangen
+    setTimeout(function() {
+      if (!mcpSessionUrl) reject(new Error("Kein Endpoint-Event vom MCP-Server erhalten"));
+    }, 5000);
+  });
+}
+
+async function mcpCall(toolName, args) {
+  var id = mcpRequestId++;
+  // Erstellt JSON-RPC-Nachricht
+  var payload = {
+    jsonrpc: "2.0",
+    id: id,
+    method: "tools/call",
+    params: { name: toolName, arguments: args || {} }
+  };
+  // Wartet auf Antwort per SSE-Stream
+  var resultPromise = new Promise(function(resolve, reject) {
+    mcpPending[id] = function(msg) {
+      if (msg.error) reject(new Error(msg.error.message || "MCP-Fehler"));
+      else resolve(msg.result);
+    };
+  });
+  // Sendet Tool-Call per HTTP-POST an Session-URI
+  await fetch(mcpSessionUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  });
+  return resultPromise;
+}
+
+async function mcpInitialize() {
+  var id = mcpRequestId++;
+  // Sendet Protokollversion und Client-Identifikation an Server
+  var payload = {
+    jsonrpc: "2.0", id: id, method: "initialize",
+    params: {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "colossal-cave-html-client", version: "1.0" }
+    }
+  };
+  // Wartet auf Serverantwort
+  var p = new Promise(function(resolve) { mcpPending[id] = resolve; });
+  await fetch(mcpSessionUrl, {
+    method: "POST", headers: { "Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  });
+  await p;
+  // Signalisiert Server dass Client bereit
+  await fetch(mcpSessionUrl, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized"})
+  });
+}
+
+// Direkter Sonnet-API-Aufruf im Browser
+async function translateWithSonnet(text, lastOutput) {
+  var t = text.trim().toLowerCase();
+
+  // CC-Direktbefehl-Bypass
+  if (CC_DIRECT.has(t)) return t;
+
+  // Gibt Zauberwörter weiter
+  var magicResult = checkMagicWord(t);
+  if (magicResult !== null) return magicResult;
+
+  // Falls kein Key gesetzt
+  if (!SONNET_API_KEY) {
+    return t;
+  }
+  var systemPrompt =
+    "Du bist ein Übersetzer für das Textadventure 'Colossal Cave Adventure' (1976).\n" +
+    "Deine einzige Aufgabe: Wandle die Benutzereingabe in einen gültigen CC-Spielbefehl um.\n\n" +
+    "WICHTIG: Wenn die Eingabe bereits ein gültiger CC-Befehl ist, gib ihn UNVERÄNDERT zurück.\n" +
+    "Beispiele: 'go cave', 'take lamp', 'n', 'look', 'inventory' → unverändert zurückgeben.\n\n" +
+    "REGELN:\n" +
+    "- Korrigiere Tippfehler und Umlaute (lammpe→lamp, Scüssel→keys, nemen→take)\n" +
+    // Fügt neue Befehlsinterpretationen hinzu
+    "- 'light on', 'light an', 'licht an' → lamp on\n" +
+    "- 'light off', 'licht aus' → lamp off\n" +
+    // Beispiele zum Verständnis von Ja/Nein
+    "- 'gerne', 'klar', 'logo', 'natürlich', 'ja bitte', 'mach das', 'jo', 'jap' → yes\n" +
+    "- 'nö', 'nee', 'noooo', 'auf keinen fall', 'Passt', 'lieber nicht', 'danke nein', 'nope' → no\n" +
+    // Listet Objekte auf für korrekte Nennung seltener oder mehrdeutiger Begriffe
+    "OBJEKTE: lamp, keys, bottle, water, oil, rod, cage, bird, door, pillow,\n" +
+    "  snake, food, mirror, plant, axe, gold, diamonds, silver, coins, chest,\n" +
+    "  eggs, vase, emerald, pearl, rug, chain, batteries, trident, dragon,\n" +
+    "  troll, bear, grate, tablet, magazine, cave, building, stream, road";
+
+  // API-Aufruf direkt aus dem Browser
+  var r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      // Clientseitig hinterlegter API-Key
+      "x-api-key": SONNET_API_KEY,
+      "anthropic-version": "2023-06-01",
+      // Erlaubt direkten Browser-Zugriff
+      "anthropic-dangerous-direct-browser-access": "true"
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-6",
+      // Begrenzt Antwortlänge (da CC-Befehle max. 2 Wörter)
+      max_tokens: 20,
+      system: systemPrompt,
+      messages: [{ role: "user", content:
+      // Kontext
+        (lastOutput ? "Letzte Ausgabe:\n" + lastOutput + "\n\n" : "") +
+        "Spielereingabe: " + text }]
+    })
+  });
+  // Fehlerbehandlung bei fehlgeschlagenem API-Aufruf
+  if (!r.ok) throw new Error("Sonnet API HTTP " + r.status);
+  var data = await r.json();
+
+  // Wortfilter: Begrenzt auf max. zwei englische Kleinbuchstaben-Wörter
+  var raw = (data.content[0].text || "").trim().toLowerCase();
+  var words = raw.match(/[a-z]+/g);
+  if (!words || words.length === 0) return text.trim().toLowerCase();
+  return words.slice(0, 2).join(" ");
+}
+
+// CC-Direktbefehle
+var CC_DIRECT = new Set([
+  "n","s","e","w","u","d","ne","nw","se","sw","back",
+  "look","l","inventory","inv","i","score","quit","help","info","brief",
+  "yes","no","y"
+]);
+
+// Korrekte Zauberwörter
+var MAGIC_WORDS = ["xyzzy", "plugh", "plover", "fee", "fie", "foe", "foo"];
+
+// Raumbewegung
+var MOVE_COMMANDS = new Set(["n","s","e","w","u","d","ne","nw","se","sw","back","go","enter building","enter","out", "in"]);
+
+// Indikatoren für Mehrfachbefehle
+var MULTI_INDICATORS = ["und", "dann", "danach", "anschließend", "außerdem",
+  "zuerst", "zuletzt", "and", "then", "after", ",",
+  "auch", "sowie", "plus", "dazu", "additionally", "also"];
+
+// Berechnet Ähnlichkeit (0 = unähnlich, 1 = identisch)
+function levenshteinRatio(a, b) {
+  var dp = [];
+  for (var i = 0; i <= a.length; i++) { dp.push([i]); }
+  for (var j = 0; j <= b.length; j++) { dp[0][j] = j; }
+  // Berechnet minimale Anzahl an Einfügungen, Löschungen oder Ersetzungen
+  for (i = 1; i <= a.length; i++) {
+    for (j = 1; j <= b.length; j++) {
+      dp[i][j] = a[i-1] === b[j-1] ? dp[i-1][j-1] :
+        1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+    }
+  }
+  var dist = dp[a.length][b.length];
+  var maxLen = Math.max(a.length, b.length);
+  // Gibt Verhältnis zurück
+  return maxLen === 0 ? 1 : 1 - dist / maxLen;
+}
+
+// Prüft ob Eingabe ein Zauberwort oder ähnlich
+function checkMagicWord(t) {
+  // Gibt exaktes Zauberwort zurück
+  if (MAGIC_WORDS.indexOf(t) !== -1) return t;
+  for (var i = 0; i < MAGIC_WORDS.length; i++) {
+    if (t !== MAGIC_WORDS[i] && levenshteinRatio(t, MAGIC_WORDS[i]) > 0.75) {
+      // Lässt falsch geschriebene unverändert durch
+      return t;
+    }
+  }
+  return null;
+}
+
+// Prüft ob Eingabe mehrere Aktionen enthält und teilt sie in CC-Befehle auf
+async function translateMulti(text, lastOutput) {
+  var tLower = text.toLowerCase();
+  var hasIndicator = MULTI_INDICATORS.some(function(ind) { return tLower.indexOf(ind) !== -1; });
+  if (!hasIndicator || !SONNET_API_KEY) return [];
+
+  // Prompt für Mehrfachbefehle
+  var systemPrompt =
+    "Du bist ein Übersetzer für Colossal Cave Adventure.\n" +
+    "Teile die Eingabe in einzelne CC-Befehle auf und antworte NUR mit einer JSON-Liste.\n" +
+    "Beispiele:\n" +
+    "  'nimm lampe und geh norden' → [\"take lamp\", \"n\"]\n" +
+    "  'take food, water and keys' → [\"take food\", \"take water\", \"take keys\"]\n" +
+    "  'nimm auch die flasche' → [\"take bottle\"]\n" +
+    "  'lampe nehmen, anzünden, umschauen' → [\"take lamp\", \"light lamp\", \"look\"]";
+
+  try {
+    var r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": SONNET_API_KEY,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 150,
+        system: systemPrompt,
+        messages: [{ role: "user", content:
+          (lastOutput ? "Letzte Spielausgabe:\n" + lastOutput + "\n\n" : "") +
+          "Eingabe: " + text }]
+      })
+    });
+    if (!r.ok) return [];
+    var data = await r.json();
+    var raw = (data.content[0].text || "").trim();
+    var cmds = JSON.parse(raw);
+    if (!Array.isArray(cmds)) return [];
+    var valid = cmds.map(function(c) {
+      var words = String(c).toLowerCase().match(/[a-z]+/g);
+      return words ? words.slice(0, 2).join(" ") : "";
+    }).filter(Boolean);
+    return valid.length > 1 ? valid : [];
+  } catch(e) {
+    mcpLog("Multi-Übersetzung fehlgeschlagen: " + e.message);
+    return [];
+  }
+}
+
+// Verarbeitet JSON-Liste und schickt Befehl nacheinander MCP-Server 
+async function executeMulti(cmds) {
+  var results = [];
+  var moves = 0;
+  for (var i = 0; i < cmds.length; i++) {
+    var cmd = cmds[i];
+    var firstWord = cmd.split(" ")[0];
+    // Max. eine Raumbewegung
+    if (MOVE_COMMANDS.has(firstWord)) {
+      if (moves >= 1) break;
+      moves++;
+    }
+    // Sendet Befehl einzeln an MCP-Server
+    var result = await mcpCall("play", { command: cmd, lang: getSettings().lang });
+    var parsed = result.content && result.content[0] ? JSON.parse(result.content[0].text) : result;
+    results.push({ cmd: cmd, output: parsed.output, finished: parsed.finished, turns: parsed.turns });
+    if (parsed.finished) break;
+  }
+  return results;
+}
+
+// Koordiniert Übersetzungslogik bei Spielereingabe
+async function runCmd(c) {
+  if (!ready || !c.trim()) return;
+  inp.value = "";
+  append("\n> " + c);
+  setStatus("...");
+  try {
+    // Kontext aus letzten 2 Zügen (begrenzte Zeichenlänge)
+    var contextLines = [];
+    clientHistory.slice(-2).forEach(function(h) {
+      if (h.input) contextLines.push("> " + h.input.slice(0, 50));
+      if (h.output) contextLines.push(h.output.slice(0, 150));
+    });
+    var lastOut = contextLines.join("\n");
+
+    // Prüft auf Mehrfachbefehle
+    var multiCmds = await translateMulti(c, lastOut);
+
+    if (multiCmds.length > 0) {
+      // Führt Mehrfachbefehle aus
+      append("[" + multiCmds.join(" → ") + " 🤖]");
+      var resultsMulti = await executeMulti(multiCmds);
+      var combinedOutput = resultsMulti.map(function(r) { return r.output; }).filter(Boolean).join("\n");
+      append(combinedOutput);
+      // Zug zur History hinzufügen
+      clientHistory.push({ input: c, output: combinedOutput.slice(0, 150) });
+      if (clientHistory.length > 10) clientHistory.shift();
+      var last = resultsMulti[resultsMulti.length - 1];
+      setTurns(last ? last.turns : 0);
+      setStatus(last && last.finished ? "Spiel beendet" : "");
+      if (last && last.finished) setGameOver();
+    } else {
+      // Übersetzt Einzelbefehle und sendet an Server
+      var ccCmd = await translateWithSonnet(c, lastOut);
+      if (ccCmd !== c.trim().toLowerCase()) {
+        append("[" + ccCmd + " 🤖]");
+      }
+      var s = getSettings();
+      var result = await mcpCall("play", { command: ccCmd, lang: s.lang });
+      var parsed = result.content && result.content[0] ? JSON.parse(result.content[0].text) : result;
+      append(parsed.output || "");
+      // Zug zur History hinzufügen
+      clientHistory.push({ input: c, output: (parsed.output || "").slice(0, 150) });
+      if (clientHistory.length > 10) clientHistory.shift();
+      setTurns(parsed.turns);
+      setStatus(parsed.finished ? "Spiel beendet" : "");
+      if (parsed.finished) setGameOver();
+    }
+    // Fängt Verbindungsfehler ab
+  } catch(e) {
+    append("[Verbindungsfehler: " + e.message + "]");
+    setStatus("Verbindung verloren.");
+    setConnected(false);
+  }
+}
+
+// Sendet Befehl bei Button-Klick oder Enter-Taste
+btn.addEventListener("click", function() { runCmd(inp.value.trim()); });
+inp.addEventListener("keydown", function(e) { if (e.key === "Enter") runCmd(inp.value.trim()); });
+document.querySelectorAll(".hbtn").forEach(function(b) {
+  b.addEventListener("click", function() { runCmd(b.getAttribute("data-cmd")); });
+});
+
+// Speichert Spielstand und Verlauf als Datei
+savebtn.addEventListener("click", async function() {
+  try {
+    var result = await mcpCall("save_game", {});
+    var data = result.content && result.content[0] ? result.content[0].text : "";
+    var ts = new Date().toISOString().slice(0,16).replace("T","_").replace(/:/g,"");
+
+    // Spielstand speichern
+    var blob = new Blob([data], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "cave_mcp_" + ts + ".sav";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // Verlauf als TXT speichern
+    var verlauf = out.textContent.trim();
+    var b = document.createElement("a");
+    b.href = URL.createObjectURL(new Blob([verlauf], { type: "text/plain;charset=utf-8" }));
+    b.download = "cave_mcp_" + ts + "_verlauf.txt";
+    document.body.appendChild(b);
+    b.click();
+    document.body.removeChild(b);
+
+    setStatus("Gespeichert! (Spielstand + Verlauf)");
+  } catch(e) { setStatus("Speichern fehlgeschlagen: " + e.message); }
+});
+
+// Lädt Spielstand aus .sav-Datei
+loadbtn.addEventListener("click", function() { fileinp.click(); });
+fileinp.addEventListener("change", function() {
+  var file = fileinp.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = async function(e) {
+    try {
+      var result = await mcpCall("load_game", { data: e.target.result.trim() });
+      out.textContent = "";
+      append("--- Geladen: " + file.name + " ---\n");
+      append(mcpText(result));
+      setStatus("Spielstand geladen.");
+    } catch(err) { setStatus("Laden fehlgeschlagen: " + err.message); }
+  };
+  reader.readAsText(file);
+  fileinp.value = "";
+});
+
+// Startet neue Spielpartie
+newbtn.addEventListener("click", async function() {
+  if (!confirm("Neues Spiel starten? Fortschritt geht verloren.")) return;
+  try {
+    var result = await mcpCall("new_game", {});
+    out.textContent = "";
+    append(mcpText(result));
+    setTurns(0);
+    setConnected(true);
+    setStatus("Neues Spiel gestartet.");
+    inp.focus();
+  } catch(e) { setStatus("Fehler: " + e.message); }
+});
+
+// Verbindungsaufbau beim Seitenstart
+async function connect() {
+  out.textContent = "Verbinde mit MCP Server (SSE)...\n";
+
+  MCP_SSE_URL = LOCAL_SSE_URL;
+
+  try {
+    await mcpConnectSSE();
+    await mcpInitialize();
+    setConnected(true);
+    var result = await mcpCall("new_game", {});
+    out.textContent = "";
+    append(mcpText(result));
+    setTurns(0);
+    setStatus("Verbunden via MCP/SSE" + (MCP_SSE_URL !== LOCAL_SSE_URL ? " (Ngrok)" : "") + " -- Zug 0");
+    if (!SONNET_API_KEY) {
+      append("\n[Hinweis: Kein Sonnet API-Key eingetragen — Eingaben werden nur als Kleinbuchstaben durchgereicht, keine Uebersetzung.]");
+    }
+    inp.focus();
+  } catch(e) {
+    out.textContent = "";
+    append("Konnte nicht mit dem MCP Server verbinden.\n\nStelle sicher dass der MCP Server laeuft:\n  python mcp_server.py\n\nFehler: " + e.message + "\n\nDann F5 druecken.");
+    setConnected(false);
+    setStatus("Nicht verbunden.");
+  }
+}
+
+connect();
+
+</script>
+</body>
+</html>
